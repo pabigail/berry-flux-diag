@@ -91,7 +91,8 @@ def stub_momentum_matrix(same_channels=False, seed=0):
     wav = {"lattice": LATTICE, "reclattice": b, "kpts": kpts, "Gs": Gs, "G_bounds": G_bounds,
            "Cs": [up[0], down[0]]}
     wf = SimpleNamespace(wav=wav, encut=150.0, coords=coords, site_elems=site_elems, nspin=2,
-                         nbands_loaded=nb, projections=[up[1], down[1]])
+                         nchannels=2, spinor=False, nbands_loaded=nb,
+                         projections=[up[1], down[1]])
     return paw.MomentumMatrix(wf, encut=150.0)
 
 
@@ -167,7 +168,8 @@ def test_band_counts_are_one_number_or_an_up_down_pair():
 @pytest.mark.parametrize("nspin, fill", [(1, (20, 20)), (2, 20)])
 def test_band_counts_must_match_the_wavecar(monkeypatch, nspin, fill):
     monkeypatch.setattr(paw.Wavefunction, "from_files",
-                        classmethod(lambda cls, *a, **k: SimpleNamespace(nspin=nspin, encut=100.0)))
+                        classmethod(lambda cls, *a, **k: SimpleNamespace(nspin=nspin, spinor=False,
+                                                                         encut=100.0)))
     with pytest.raises(ValueError, match=f"has {nspin} spin channel"):
         VASPParser.get_paw_wfcn_data("WAVECAR", "POTCAR", "vasprun.xml", fill)
 

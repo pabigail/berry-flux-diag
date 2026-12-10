@@ -159,6 +159,7 @@ def empty_parse_dict():
             'np_struct',
             'kpoint_list',
             'spin_pol',
+            'noncollinear',
             'pol_band_fill',
             'np_band_fill',
             'pol_wfcn_dict',
@@ -384,8 +385,8 @@ def check_full_bz(kpoint_list, tol=1e-5):
         )
 
 
-def check_wavecar_type(vasp_type, label=""):
-    """Require a WAVECAR from the standard VASP build.
+def check_wavecar_type(vasp_type, label="", allow_noncollinear=False):
+    """Require a WAVECAR from the standard (or, if allowed, noncollinear) VASP build.
 
     Parameters
     ----------
@@ -396,11 +397,14 @@ def check_wavecar_type(vasp_type, label=""):
         detect it from the plane-wave count.
     label : str, optional
         Which run this is, for the error message.
+    allow_noncollinear : bool, optional
+        Accept a noncollinear (vasp_ncl) WAVECAR. Only a caller that reads
+        the two spinor components as such may set this: VASPParser does.
 
     Raises
     ------
     NotImplementedError
-        For a gamma-only or a noncollinear WAVECAR.
+        For a gamma-only WAVECAR, or a noncollinear one unless allowed.
 
     Notes
     -----
@@ -437,7 +441,7 @@ def check_wavecar_type(vasp_type, label=""):
             f"build on a full k-point mesh, with ISYM = -1."
         )
 
-    if kind == "n":
+    if kind == "n" and not allow_noncollinear:
         raise NotImplementedError(
             f"the WAVECAR{where} is noncollinear (vasp_ncl), which "
             f"berry_flux_diag does not support: it stores a two-component "
@@ -445,7 +449,7 @@ def check_wavecar_type(vasp_type, label=""):
             f"scalar wavefunction. Use a collinear calculation."
         )
 
-    if kind != "s":
+    if kind not in ("s", "n"):
         raise ValueError(
             f"unrecognised WAVECAR type {vasp_type!r}{where}; expected one of "
             f"'std', 'gam' or 'ncl'"

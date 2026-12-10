@@ -121,6 +121,13 @@ def get_band_filling_from_wavecar_nospin(wavecar, nelect, label="", weights=None
     return utils.occupied_band_count(nelect / 2, energies, occupations, label, weights)
 
 
+def get_band_filling_from_wavecar_noncollinear(wavecar, nelect, label="", weights=None):
+    """Occupied bands in a noncollinear run: NELECT, one electron per spinor
+    band, checked against the occupations as for the other cases."""
+    (energies, occupations), = wavecar_band_arrays(wavecar)
+    return utils.occupied_band_count(nelect, energies, occupations, label, weights)
+
+
 def get_band_filling_from_wavecar_spinpol(wavecar, nelect, label="", weights=None):
     """Occupied bands in each channel of a collinear spin-polarized run.
 
@@ -173,12 +180,17 @@ def get_paw_wfcn_data(wavecar_file, potcar_file, vasprun_file,
     ngpoints : int
     wfc_data : (max_band_fill, nkpts, ngpoints) complex array
         For a spin-polarized run, a list of two of these, up and down, each
-        with its own band count.
+        with its own band count. For a noncollinear run, one
+        (max_band_fill, nkpts, 2, ngpoints) array: each band's two spinor
+        components, up and down, on the same grid.
     """
     fills = _band_fills_per_channel(max_band_fill)
     wf = paw.Wavefunction.from_files(wavecar_file, potcar_file, vasprun_file,
                                      nbands=max(fills))
-    if wf.nspin != len(fills):
+    if wf.spinor and len(fills) != 1:
+        raise ValueError(f"{wavecar_file} is noncollinear: give one band count, "
+                         f"not {max_band_fill}")
+    if not wf.spinor and wf.nspin != len(fills):
         raise ValueError(
             f"{wavecar_file} has {wf.nspin} spin channel(s), but band counts "
             f"were given for {len(fills)}")
@@ -207,6 +219,17 @@ def get_paw_wfcn_data(wavecar_file, potcar_file, vasprun_file,
 
     gpoints = mm.momentum_grid
     ngpoints = len(gpoints)
+
+    if wf.spinor:
+        # Each spinor component is reconstructed as a collinear channel is:
+        # the augmentation basis is shared, the projections are per component.
+        n = fills[0]
+        spinors = np.zeros((n, wf.nwk, 2, ngpoints), dtype=complex)
+        for kpt_idx in range(wf.nwk):
+            for comp in range(2):
+                spinors[:, kpt_idx, comp, :] = mm.get_reciprocal_fullfw_kpoint(kpt_idx, n, comp)
+        return gpoints, ngpoints, spinors
+
     wfc_data = [np.zeros((n, wf.nwk, ngpoints), dtype=complex) for n in fills]
 
     # Spin channels innermost: the augmentation basis depends only on k, and
@@ -237,7 +260,9 @@ def paw_wfcn_dict(wavecar_file, potcar_file, vasprun_file, max_band_fill,
     Returns:
         dict: {kpt (tuple): {'wfcn': array(nbands, ngpoints), 'gvecs': array(ngpoints, 3)}}
         For a spin-polarized run 'wfcn' is a list [up, down] of such arrays,
-        as QEParser gives and Overlaps reads.
+        as QEParser gives and Overlaps reads. For a noncollinear run it is
+        one (nbands, 2, ngpoints) array: each band's up and down spinor
+        components, both on 'gvecs'.
     """
     gvecs, ngpoints, wfc_data = get_paw_wfcn_data(
         wavecar_file, potcar_file, vasprun_file, max_band_fill,
@@ -283,8 +308,15 @@ def vasp_parser(pol_POSCAR, np_POSCAR, pol_WAVECAR, np_WAVECAR, POTCAR,
     pol_wavecar = paw.WavecarHeader(pol_WAVECAR)
     np_wavecar = paw.WavecarHeader(np_WAVECAR)
 
-    utils.check_wavecar_type(pol_wavecar.vasp_type, "polar")
-    utils.check_wavecar_type(np_wavecar.vasp_type, "non-polar")
+    utils.check_wavecar_type(pol_wavecar.vasp_type, "polar", allow_noncollinear=True)
+    utils.check_wavecar_type(np_wavecar.vasp_type, "non-polar", allow_noncollinear=True)
+
+    # Noncollinear (vasp_ncl) runs store a two-component spinor per band.
+    noncollinear = pol_wavecar.vasp_type == "ncl"
+    if noncollinear != (np_wavecar.vasp_type == "ncl"):
+        raise ValueError(f"the polar run's WAVECAR is {pol_wavecar.vasp_type} and the "
+                         f"non-polar run's {np_wavecar.vasp_type}: both must be noncollinear "
+                         f"(vasp_ncl) or neither")
 
     potcar = Potcar.from_file(POTCAR)
     zval_dict = zval_dict_from_potcar(potcar)
@@ -318,6 +350,13 @@ def vasp_parser(pol_POSCAR, np_POSCAR, pol_WAVECAR, np_WAVECAR, POTCAR,
     # full mesh, or this raises.
     ibz = None
     if not symmetry.is_full_mesh(kpoint_list):
+        if noncollinear:
+            # Unfolding spinors needs the SU(2) rotation of each operation and
+            # the magnetic symmetry of the moments, which are not implemented.
+            raise NotImplementedError(
+                "these noncollinear runs are on a reduced k-point list (IBZ), and "
+                "berry_flux_diag cannot unfold spinors yet: rerun on the full mesh "
+                "with ISYM = -1")
         moments = ((read_magmoms(pol_vasprun, len(pol_struct)),
                     read_magmoms(np_vasprun, len(np_struct))) if spin_pol else (None, None))
         ibz = symmetry.IBZUnfolding(pol_struct, np_struct, np.array(pol_wavecar.kpoints),
@@ -329,7 +368,13 @@ def vasp_parser(pol_POSCAR, np_POSCAR, pol_WAVECAR, np_WAVECAR, POTCAR,
     pol_nelect = read_nelect(pol_vasprun)
     np_nelect = read_nelect(np_vasprun)
 
-    if spin_pol:
+    if noncollinear:
+        pol_band_fill = get_band_filling_from_wavecar_noncollinear(
+            pol_wavecar, pol_nelect, "polar", weights)
+        np_band_fill = get_band_filling_from_wavecar_noncollinear(
+            np_wavecar, np_nelect, "non-polar", weights)
+        pol_fill, np_fill = pol_band_fill, np_band_fill
+    elif spin_pol:
         pol_band_fill_up, pol_band_fill_down = get_band_filling_from_wavecar_spinpol(
             pol_wavecar, pol_nelect, "polar", weights)
         np_band_fill_up, np_band_fill_down = get_band_filling_from_wavecar_spinpol(
@@ -386,6 +431,7 @@ def vasp_parser(pol_POSCAR, np_POSCAR, pol_WAVECAR, np_WAVECAR, POTCAR,
     vasp_parse_dict['zval_dict'] = zval_dict
     vasp_parse_dict['ES_code'] = 'VASP'
     vasp_parse_dict['spin_pol'] = spin_pol
+    vasp_parse_dict['noncollinear'] = noncollinear
 
     if spin_pol:
         vasp_parse_dict['pol_band_fill_up']= pol_band_fill_up

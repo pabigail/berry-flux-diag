@@ -531,6 +531,16 @@ def read_wavecar(filename, nbands=None):
     Cs[spin][k] holds the coefficients of the first nbands bands. VASP writes
     every k-point of spin up and then every k-point of spin down, both on the
     same k-points and G spheres, so kpts and Gs are per k-point only.
+
+    A noncollinear WAVECAR (vasp_ncl) has one spin record per k-point, but
+    each band's record holds a two-component spinor: the coefficients of the
+    up component on the G sphere, then those of the down component, so
+    twice as many as there are G vectors. Its components are returned as
+    Cs[0] (up) and Cs[1] (down), each on Gs, with spinor=True and nspin=1.
+    Everything downstream that works per channel - the projections and the
+    reconstruction - then works per spinor component unchanged. That is
+    valid because the PAW partial waves and projectors do not depend on
+    spin, with or without spin-orbit coupling.
     """
     raw = np.memmap(filename, dtype=np.float64, mode="r")
     nrecl, nspin, nprec = (int(round(v)) for v in raw[:3])
@@ -543,6 +553,7 @@ def read_wavecar(filename, nbands=None):
     nb = nband if nbands is None else nbands
     cplx = np.memmap(filename, dtype=np.complex64, mode="r")
     kpts, Gs, G_bounds = [], [], np.zeros(6, dtype=np.int64)
+    spinor = None
     Cs = [[] for _ in range(nspin)]
     for iwk in range(nwk * nspin):
         spin, ik = divmod(iwk, nwk)
@@ -552,9 +563,16 @@ def read_wavecar(filename, nbands=None):
         k = np.array(hdr[1:4])
         if spin == 0:
             G = _g_sphere(k, nbmax, b, encut)
-            if len(G) != nplane:
+            # Decided at the first k-point and then required of every other,
+            # so a file mixing the two layouts cannot be half misread.
+            is_spinor = nspin == 1 and nplane == 2 * len(G)
+            if spinor is None:
+                spinor = is_spinor
+                if spinor:
+                    Cs = [[], []]
+            if len(G) * (2 if spinor else 1) != nplane or is_spinor != spinor:
                 raise ValueError(f"k-point {iwk}: {len(G)} G vectors for {nplane} plane "
-                                 "waves (noncollinear or gamma-only WAVECAR?)")
+                                 "waves (gamma-only WAVECAR?)")
             G_bounds[0::2] = np.minimum(G_bounds[0::2], G.min(axis=0))
             G_bounds[1::2] = np.maximum(G_bounds[1::2], G.max(axis=0))
             kpts.append(k)
@@ -563,10 +581,17 @@ def read_wavecar(filename, nbands=None):
             raise ValueError(f"spin-down k-point {ik} ({k}, {nplane} plane waves) "
                              f"does not match spin up ({kpts[ik]}, {len(Gs[ik])})")
         start = (irec + 3) * rec
-        Cs[spin].append(np.array([cplx[start + i * rec: start + i * rec + nplane]
-                                  for i in range(nb)]))
+        coeffs = np.array([cplx[start + i * rec: start + i * rec + nplane]
+                           for i in range(nb)])
+        if spinor:
+            npw = nplane // 2
+            Cs[0].append(coeffs[:, :npw])
+            Cs[1].append(coeffs[:, npw:])
+        else:
+            Cs[spin].append(coeffs)
     return dict(nspin=nspin, nwk=nwk, nband=nband, encut=encut, lattice=lattice,
-                reclattice=b, kpts=kpts, Gs=Gs, Cs=Cs, G_bounds=G_bounds)
+                reclattice=b, kpts=kpts, Gs=Gs, Cs=Cs, G_bounds=G_bounds,
+                spinor=bool(spinor))
 
 
 # ---------------------------------------------------------- projector.c ----
@@ -674,8 +699,14 @@ class Wavefunction:
     ----------
     nspin : int
         1, or 2 for a collinear spin-polarized run.
+    spinor : bool
+        True for a noncollinear run (nspin = 1).
+    nchannels : int
+        Coefficient sets per k-point: nspin, or 2 spinor components (up,
+        down) for a noncollinear run. Everything indexed by "spin" below
+        runs over these.
     projections : list
-        projections[spin][k], (nbands, sum_s total_projs_s).
+        projections[channel][k], (nbands, sum_s total_projs_s).
     """
 
     @classmethod
@@ -690,6 +721,8 @@ class Wavefunction:
         self.dim = np.array(dim, dtype=np.int64)
         self.wav = read_wavecar(str(wavecar_file), nbands)
         self.nspin = self.wav["nspin"]
+        self.spinor = self.wav["spinor"]
+        self.nchannels = len(self.wav["Cs"])
         self.nwk, self.nband, self.encut = self.wav["nwk"], self.wav["nband"], self.wav["encut"]
         self.nbands_loaded = len(self.wav["Cs"][0][0])
 
@@ -700,7 +733,7 @@ class Wavefunction:
                                   self.dim) for i in range(len(self.structure))]
         self.projections = [[_projections(self.wav, self.sites, k, self.dim, spin)
                              for k in range(self.nwk)]
-                            for spin in range(self.nspin)]
+                            for spin in range(self.nchannels)]
 
 
 class MomentumMatrix:
@@ -775,14 +808,14 @@ class MomentumMatrix:
 
     def get_reciprocal_fullfw_kpoint(self, k, nbands, spin=0):
         """All of get_reciprocal_fullfw(b, k, spin) for b < nbands, one matrix product."""
-        if not 0 <= spin < self.wf.nspin:
-            raise ValueError(f"spin {spin} not in a WAVECAR with {self.wf.nspin} channel(s)")
+        if not 0 <= spin < self.wf.nchannels:
+            raise ValueError(f"spin {spin} not in a WAVECAR with {self.wf.nchannels} channel(s)")
         bands = np.arange(nbands)
         return (self._pseudo(k, bands, spin)
                 + self.wf.projections[spin][k][bands] @ self._shared_aug_basis(k).T)
 
     def get_reciprocal_fullfw(self, b, k, s=0):
-        if not 0 <= s < self.wf.nspin or not 0 <= b < self.wf.nbands_loaded:
+        if not 0 <= s < self.wf.nchannels or not 0 <= b < self.wf.nbands_loaded:
             raise ValueError(f"band {b}, spin {s} not loaded")
         # VASPParser asks band by band; build the whole k-point once.
         if getattr(self, "_cached_ks", None) != (k, s):

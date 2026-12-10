@@ -46,6 +46,10 @@ class Overlaps:
             Collinear spin-polarized runs are detected from parse_dict['spin_pol']:
             each 'wfcn' is then [up, down], and the two channels' Berry phases
             are added with weight 1 rather than one channel's doubled.
+            Noncollinear runs are detected from parse_dict['noncollinear']:
+            each 'wfcn' is then (nbands, 2, ngpoints), a two-component spinor
+            per band. The overlap sums over both components, and every band
+            holds one electron, so the Berry phases have weight 1.
             Must use the full k-grid (not IBZ).
          '''
         self.pol_struct = parse_dict['pol_struct']
@@ -58,6 +62,9 @@ class Overlaps:
         self.sing_val_thresh = sing_val_thresh
         self.ES_code = parse_dict['ES_code']
         self.spin_pol = parse_dict['spin_pol']
+        self.noncollinear = bool(parse_dict.get('noncollinear'))
+        if self.spin_pol and self.noncollinear:
+            raise ValueError("a run cannot be both collinear spin-polarized and noncollinear")
         self.spin_state = 0 # this only matters for spin-polarized calculations
 
         # Overlap matrices already computed, while compute_string_sums is
@@ -126,8 +133,21 @@ class Overlaps:
             mapped_pw_coeffs1 = pw_coeffs1
         
         # if not, need to do mapping trick before taking inner product
-        else:
+        elif not self.noncollinear:
             mapped_pw_coeffs0, mapped_pw_coeffs1 = utils.map_coeffs(pw_coeffs0, gvecs0, kpt0, pw_coeffs1, gvecs1, kpt1)
+        else:
+            # Each spinor component is laid out on the shared G index on its
+            # own; mapping the joined vector would mix up with down.
+            pairs = [utils.map_coeffs(pw_coeffs0[:, c, :], gvecs0, kpt0,
+                                      pw_coeffs1[:, c, :], gvecs1, kpt1) for c in range(2)]
+            mapped_pw_coeffs0 = np.stack([p[0] for p in pairs], axis=1)
+            mapped_pw_coeffs1 = np.stack([p[1] for p in pairs], axis=1)
+
+        if self.noncollinear:
+            # <psi|phi> = <psi_up|phi_up> + <psi_down|phi_down>: with each
+            # band's components laid end to end, one inner product.
+            mapped_pw_coeffs0 = mapped_pw_coeffs0.reshape(len(mapped_pw_coeffs0), -1)
+            mapped_pw_coeffs1 = mapped_pw_coeffs1.reshape(len(mapped_pw_coeffs1), -1)
             
         # overlap[i, j] = <band i at state 0 | band j at state 1>: one
         # matrix product rather than a vdot per pair of bands. vdot
@@ -338,7 +358,8 @@ class Overlaps:
         elec_change : list of 3 floats
             Along a, b and c: the Berry phases of each direction's strings
             over 2 pi, averaged over the strings and weighted by occupation
-            (2 per band without spin, 1 per band per channel with it), in
+            (2 per band without spin, 1 per band per channel with it, 1 per
+            spinor band in a noncollinear run), in
             units of e times a lattice vector.
         dict_debug : dict, or [up, down] of them
             compute_string_sums' debug output.
@@ -367,7 +388,8 @@ class Overlaps:
             strings_sum, strings_len, dict_debug = self.compute_string_sums()
             logger.info('string_sums: %s', strings_sum)
 
-            occ_fact = 2
+            # Two electrons per band without spin; one per spinor band.
+            occ_fact = 1 if self.noncollinear else 2
             elec_change = [occ_fact * strings_sum[0] / strings_len[0],
                            occ_fact * strings_sum[1] / strings_len[1],
                            occ_fact * strings_sum[2] / strings_len[2]]
@@ -516,7 +538,7 @@ def chain_polarization(parse_dicts, eig_thresh=EIG_THRESH, sing_val_thresh=SING_
     lattice, as BFDJobs does. That is exact when every image has the same
     lattice; with interpolated lattices it is an approximation.
     """
-    first_pol = last_np = zval_dict = spin_pol = None
+    first_pol = last_np = zval_dict = spin_pol = noncollinear = None
     elec_total = np.zeros(3)
     elec_per_pair, debug_per_pair = [], []
 
@@ -524,6 +546,7 @@ def chain_polarization(parse_dicts, eig_thresh=EIG_THRESH, sing_val_thresh=SING_
         if index == 0:
             first_pol = parse_dict["pol_struct"]
             zval_dict, spin_pol = parse_dict["zval_dict"], parse_dict["spin_pol"]
+            noncollinear = bool(parse_dict.get("noncollinear"))
         else:
             if not _same_structure(last_np, parse_dict["pol_struct"]):
                 raise ValueError(
@@ -532,6 +555,8 @@ def chain_polarization(parse_dicts, eig_thresh=EIG_THRESH, sing_val_thresh=SING_
                     f"image with the next")
             if parse_dict["spin_pol"] != spin_pol:
                 raise ValueError(f"pair {index} differs from pair 0 in spin polarization")
+            if bool(parse_dict.get("noncollinear")) != noncollinear:
+                raise ValueError(f"pair {index} differs from pair 0 in being noncollinear")
             if parse_dict["zval_dict"] != zval_dict:
                 raise ValueError(f"pair {index} has valence charges {parse_dict['zval_dict']}, "
                                  f"pair 0 {zval_dict}")
