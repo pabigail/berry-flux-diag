@@ -350,11 +350,16 @@ raises an error naming what to change.
 | Collinear spin-polarized | ✅ | ✅ |
 | Full-BZ k-points | ✅ | ✅ |
 | IBZ k-points (unfolded to the full BZ) | ✅ | ✅ |
-| Noncollinear / spin-orbit | ❌ | ❌ |
+| Noncollinear / spin-orbit, full BZ | ❌ | ✅ |
+| Noncollinear / spin-orbit, IBZ | ❌ | ❌ |
 | Γ-only | — | ❌ |
 
-Spin polarization and IBZ runs are detected automatically. Noncollinear,
-spin-orbit and Γ-only runs raise an error.
+Spin polarization, noncollinear runs and IBZ runs are detected
+automatically. A noncollinear VASP run (`vasp_ncl`, with or without
+`LSORBIT`) is read as one manifold of two-component spinors, one electron
+per band; it must be on the full mesh (`ISYM = -1`), because unfolding
+spinors from the IBZ is not implemented. Noncollinear QE runs and Γ-only
+runs raise an error.
 
 ---
 
