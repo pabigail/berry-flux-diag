@@ -48,7 +48,7 @@ Several of these changed a polarization without raising an error, so
 - **PAW momentum-grid cutoff.** The grid VASP wavefunctions are expressed
   on was pinned at 1000 eV. It now defaults to 4 × ENCUT, the size the
   matrix elements actually need, and a convergence check backs it (see
-  [PAW reconstruction](#paw-reconstruction-for-vasp)). BaTiO₃ moves from
+  [PAW reconstruction](https://github.com/pabigail/berry-flux-diag#paw-reconstruction-for-vasp)). BaTiO₃ moves from
   45.84 to 45.79 µC/cm².
 - **Physical constants.** The exact SI value of the elementary charge is
   now pinned, alongside the untruncated Bohr radius. Previous versions used
@@ -59,7 +59,7 @@ Several of these changed a polarization without raising an error, so
   - the two structures listing atoms in different orders;
   - a symmetry-reduced (irreducible-wedge) k-point set, which was read as
     if it were the full mesh. Such runs are now unfolded to the full mesh
-    instead (see [IBZ runs](#6-dft-runs-on-the-irreducible-brillouin-zone)).
+    instead (see [IBZ runs](https://github.com/pabigail/berry-flux-diag#6-dft-runs-on-the-irreducible-brillouin-zone)).
 - **Unsupported calculations are rejected, not misread.** These now raise
   an error that says what to change:
   - QE noncollinear and spin-orbit runs;
@@ -92,7 +92,7 @@ Several of these changed a polarization without raising an error, so
   renamed `get_paw_wfcn_data` and `paw_wfcn_dict`. `vasp_parser`'s
   signature is unchanged.
 - Progress and results are logged rather than printed (see
-  [Logging](#logging)).
+  [Logging](https://github.com/pabigail/berry-flux-diag#logging)).
 - `VASPParser_unnormalized` is removed. It skipped the PAW reconstruction,
   so its polarization was not physically correct (5.9% off in the BaTiO₃
   electronic term). It was kept only because it was the one VASP path that
@@ -110,7 +110,7 @@ not been released since 2021.
 installs anything beyond the base dependencies. The reimplementation was
 checked against `pawpyseed`'s own C code, and every coefficient agrees to
 1.5 × 10⁻¹⁴ relative. Details and attribution are in
-[PAW reconstruction](#paw-reconstruction-for-vasp).
+[PAW reconstruction](https://github.com/pabigail/berry-flux-diag#paw-reconstruction-for-vasp).
 
 ### 3. Optimizations
 
@@ -173,7 +173,7 @@ Coverage includes:
   (BaTiO₃ shifted off its symmetry origin, and hcp Zn with its screw
   axis). The same test fails when the translation phase is dropped.
 
-See [Testing](#testing) for how to run them.
+See [Testing](https://github.com/pabigail/berry-flux-diag#testing) for how to run them.
 
 ### 5. Collinear spin-polarized calculations
 
@@ -339,7 +339,7 @@ raises an error naming what to change.
     - Full BZ:
         - VASP: `INCAR` must have `LWAVE = True` and `ISYM = -1`
         - Quantum ESPRESSO: .in file must have `nosym = True` in `&SYSTEM` and `wf_collect = True` in `&CONTROL`
-    - IBZ: an SCF followed by an NSCF on the shared IBZ list (see [IBZ runs](#6-dft-runs-on-the-irreducible-brillouin-zone))
+    - IBZ: an SCF followed by an NSCF on the shared IBZ list (see [IBZ runs](https://github.com/pabigail/berry-flux-diag#6-dft-runs-on-the-irreducible-brillouin-zone))
 - Apply translation that minimizes maximum atomic displacement between two reference structures; if the translation that minimizes this distance is still > 0.3 Angstroms, add as many interpolations as necessary so that the max atomic displacement between any two adjacent structures is <= 0.3 Angstroms. See the preprocessing tutorial for automated code to do so, and [Poteshman et al., *npj Comp. Mat.* 12(1), (2026) ](https://www.nature.com/articles/s41524-025-01955-1) for more details. 
 
 ### Supported calculations
@@ -581,6 +581,6 @@ python tests/capture_reference.py vasp \
 
 ## License
 
-BSD 3-Clause; see [LICENSE](LICENSE). `berry_flux_diag/paw.py` includes
+BSD 3-Clause; see [LICENSE](https://github.com/pabigail/berry-flux-diag/blob/main/LICENSE). `berry_flux_diag/paw.py` includes
 code derived from pawpyseed, also BSD 3-Clause, whose notice is
 reproduced in that file.
