@@ -1,0 +1,4 @@
+# Source distribution contents. The tests stay out: their reference data and
+# the VASP / QE run directories they read are not shipped, so they could not
+# run from an unpacked sdist. Run them from a git checkout instead.
+prune tests

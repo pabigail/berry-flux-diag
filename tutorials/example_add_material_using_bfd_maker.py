@@ -1,7 +1,8 @@
 """Example: submit BFD flows for several materials to a FireWorks LaunchPad.
 
-Not imported by the package - run it directly, after editing the two paths
-below to point at your own POSCAR directory and output location.
+Run it directly (python example_add_material_using_bfd_maker.py) after
+editing the two paths below to point at your own POSCAR directory and output
+location.
 
 Requires the VASP_atomate2 extra, a configured FireWorks LaunchPad, and
 POSCAR files named as BFDMaker expects in `vasp_dir`.
