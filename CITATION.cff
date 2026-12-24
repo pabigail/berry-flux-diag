@@ -1,0 +1,57 @@
+cff-version: 1.2.0
+message: >-
+  If you use berry-flux-diag, please cite the paper below, and the Berry flux
+  diagonalization method of Bonini, Vanderbilt and Rabe.
+title: berry-flux-diag
+abstract: >-
+  Differences in formal polarization from VASP and Quantum ESPRESSO
+  wavefunctions by Berry flux diagonalization.
+type: software
+authors:
+  - given-names: Abigail N.
+    family-names: Poteshman
+    orcid: "https://orcid.org/0000-0002-4873-4826"
+repository-code: "https://github.com/pabigail/berry-flux-diag"
+license: BSD-3-Clause
+keywords:
+  - ferroelectrics
+  - polarization
+  - berry phase
+  - DFT
+  - VASP
+  - Quantum ESPRESSO
+preferred-citation:
+  type: article
+  title: >-
+    High-throughput computation of electric polarization in solids via Berry
+    flux diagonalization
+  authors:
+    - given-names: Abigail N.
+      family-names: Poteshman
+      orcid: "https://orcid.org/0000-0002-4873-4826"
+    - given-names: Francesco
+      family-names: Ricci
+      orcid: "https://orcid.org/0000-0002-2677-7227"
+    - given-names: Jeffrey B.
+      family-names: Neaton
+      orcid: "https://orcid.org/0000-0001-7585-6135"
+  journal: npj Computational Materials
+  volume: 12
+  start: 87
+  year: 2026
+  doi: 10.1038/s41524-025-01955-1
+references:
+  - type: article
+    title: "Berry flux diagonalization: Application to electric polarization"
+    authors:
+      - given-names: John
+        family-names: Bonini
+      - given-names: David
+        family-names: Vanderbilt
+      - given-names: Karin M.
+        family-names: Rabe
+    journal: Physical Review B
+    volume: 102
+    start: "045141"
+    year: 2020
+    doi: 10.1103/PhysRevB.102.045141

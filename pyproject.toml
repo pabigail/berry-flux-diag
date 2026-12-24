@@ -10,14 +10,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "berry_flux_diag"
 version = "0.1.0"
-description = "Berry flux diagonalization"
+description = "Differences in formal polarization from VASP and Quantum ESPRESSO wavefunctions by Berry flux diagonalization"
 authors = [{ name = "Abigail N. Poteshman" }]
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 readme = "README.md"
 
-# The floor the base dependencies actually impose: numpy 2.2 and pymatgen 2025
-# both require >=3.10. The atomate2 extra needs 3.11, but that is atomate2's own
+# The floor the base dependencies actually impose: pymatgen 2025 requires
+# >=3.10. The atomate2 extra needs 3.12, but that is atomate2's own
 # constraint to enforce - declaring it here would turn away a Quantum ESPRESSO
 # user on 3.10 over a package they never install.
 requires-python = ">=3.10"
@@ -40,16 +40,23 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
 ]
 
-# Base dependencies (common to everything)
+# Base dependencies (common to everything). The floors are the oldest
+# versions the test suite has been run against (numpy 2.0.2, pymatgen
+# 2025.1.9, spglib 2.5.0); spglib is imported directly by symmetry.py, so it
+# is declared rather than left to arrive through pymatgen.
 dependencies = [
-    "numpy>=1.22",
-    "pymatgen>=2024.0",
+    "numpy>=2.0",
+    "pymatgen>=2025.1",
+    "spglib>=2.5",
 ]
 
 [project.urls]
 Repository = "https://github.com/pabigail/berry-flux-diag"
+Issues = "https://github.com/pabigail/berry-flux-diag/issues"
+Paper = "https://doi.org/10.1038/s41524-025-01955-1"
 
 [project.optional-dependencies]
 
