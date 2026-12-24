@@ -15,8 +15,9 @@ This release fixes several bugs that produced a plausible but wrong
 polarization rather than an error. It removes the Intel MKL dependency
 by reimplementing the part of `pawpyseed` that was used, makes the VASP
 path roughly 15× faster, adds collinear spin-polarized calculations for
-both codes, accepts DFT runs on the irreducible Brillouin zone, and adds
-more robust and systematic testing.
+both codes, accepts DFT runs on the irreducible Brillouin zone, reads
+noncollinear and spin-orbit VASP runs, and adds more robust and systematic
+testing.
 
 These changes were implemented with [Claude Code](https://claude.com/claude-code).
 All tests and features were manually reviewed.
@@ -63,7 +64,9 @@ Several of these changed a polarization without raising an error, so
 - **Unsupported calculations are rejected, not misread.** These now raise
   an error that says what to change:
   - QE noncollinear and spin-orbit runs;
-  - noncollinear and Γ-only WAVECARs;
+  - Γ-only WAVECARs;
+  - noncollinear WAVECARs on an IBZ k-point set (on the full mesh they
+    are now supported; see [Supported calculations](https://github.com/pabigail/berry-flux-diag#supported-calculations));
   - VASP 6 double-precision WAVECARs, which `pawpyseed` read silently as
     single precision.
 - **Preprocessing.** The number of interpolated images was decided from the
@@ -76,9 +79,9 @@ Several of these changed a polarization without raising an error, so
     back out.
 
   These are fixed, and the preprocessing logic now lives in one tested
-  place. BFDJobs and BFDMaker still cannot be imported in an environment
-  where atomate2 and pymatgen conflict (`pymatgen.core.entries`), so these
-  fixes are covered only by checks on their source.
+  place. BFDJobs and BFDMaker import with current atomate2 (0.1.7), but
+  they handle non-spin-polarized, full-BZ runs only and have no end-to-end
+  test; these fixes are covered by checks on their source.
 - **Diagnostics.** The `eig_thresh` setting was stored but never read. Both
   convergence thresholds are now named, explained, and adjustable.
 - **Packaging.** `pyproject.toml` had no build system, every install command
@@ -143,9 +146,9 @@ to the previous step, not merely within tolerance.
 ### 4. Testing
 
 The previous single test file had never run; it failed to import. There
-are now **421 tests in 27 files**. Only the VASP regression test, the
-spin-polarized and IBZ BaTiO₃ tests, the FeBiO₃ AFM tests and the LiNbO₃
-chain tests need data that is not in the repository.
+are now **457 tests in 29 files**. Only the VASP regression test, the
+spin-polarized and IBZ BaTiO₃ tests, the FeBiO₃ AFM and noncollinear
+tests and the LiNbO₃ chain tests need data that is not in the repository.
 Coverage includes:
 - **Regression fixtures** for BaTiO₃ (QE and VASP), compared with
   `rtol=0`. The default relative tolerance had let a
@@ -519,10 +522,10 @@ pip install '.[QE,test]'
 pytest
 ```
 
-Without the VASP data this runs 351 tests in about 11 seconds. The VASP
+Without the VASP data this runs 375 tests in about 15 seconds. The VASP
 regression test, the spin-polarized and IBZ BaTiO₃ tests, the FeBiO₃
-AFM tests and the LiNbO₃ chain tests skip, and the QE regression test runs on inputs
-committed in `tests/`. WAVECAR files are too large to commit and POTCARs
+AFM and noncollinear tests and the LiNbO₃ chain tests (82 tests in all)
+skip, and the QE regression test runs on inputs committed in `tests/`. WAVECAR files are too large to commit and POTCARs
 cannot be redistributed, so to run the VASP regression test too, point
 it at a pair of run directories:
 
@@ -539,7 +542,7 @@ compare the IBZ runs, unfolded, against the full-BZ runs. Both read
 
 ```bash
 export BFD_BATIO3_SPIN_RUNS=/path/to/batio3_spin_ibz_runs
-pytest            # with both: 373 tests, about 8 minutes
+pytest            # with both: 408 tests, about 8 minutes
 ```
 
 The FeBiO₃ tests (`tests/test_febio3_afm_vasp.py`) are the magnetic case:
@@ -553,6 +556,21 @@ runs', and pin all four polarizations. They read the runs in
 ```bash
 export BFD_FEBIO3_AFM_VASP=/path/to/febio3_spin_ibz_runs/VASP_AFM
 pytest tests/test_febio3_afm_vasp.py   # 29 tests, about 8 minutes, ~25 GB of memory
+```
+
+The noncollinear tests come in two parts. `tests/test_noncollinear.py`
+always runs: it checks the spinor WAVECAR reader against pymatgen, and
+checks on synthetic states that collinear states written as spinors give
+the collinear polarization, unchanged by rotating the spin axis.
+`tests/test_febio3_ncl_vasp.py` reruns the G-type AFM FeBiO₃ structures
+in `vasp_ncl`, with and without spin-orbit coupling, at U = 0 and 5.3 eV.
+It checks that without SOC the result is the collinear polarization to
+within 0.06 µC/cm², that SOC raises it by about 1%, and pins all four
+polarizations. It reads the runs in `febio3_spin_ibz_runs/VASP_NCL`:
+
+```bash
+export BFD_FEBIO3_NCL_VASP=/path/to/febio3_spin_ibz_runs/VASP_NCL
+pytest tests/test_febio3_ncl_vasp.py   # 12 tests, about 8 minutes
 ```
 
 The chain tests (`tests/test_chain_polarization.py`) check
